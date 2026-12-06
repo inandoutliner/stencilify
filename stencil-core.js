@@ -538,7 +538,9 @@
         const key = gl.index + '|' + Math.round(w);
         let e = cache.get(key);
         if (!e) { const polys = polysFromCommands(gl.getPath(0, 0, 1000).commands); const g = makeGlyph(polys, gl.unicode ? String.fromCodePoint(gl.unicode) : '', w); e = { g }; cache.set(key, e); }
-        if (!e.plan || e.W !== W) { e.plan = e.g.polys.length ? best(e.g, W) : { cuts: [] }; e.W = W; }
+        const own = opts.override && e.g.ch ? opts.override(e.g.ch) : null; // eigene Korrektur hat Vorrang
+        if (own) e.plan = { cuts: own }, e.W = null;
+        else if (!e.plan || e.W !== W) { e.plan = e.g.polys.length ? best(e.g, W) : { cuts: [] }; e.W = W; }
         const dx = Math.round(x), dy = Math.round(y);
         all = all.concat(e.g.polys.map((q) => q.map((p) => ({ X: p.X + dx, Y: p.Y + dy }))));
         cuts = cuts.concat(e.plan.cuts.map((s) => [s[0] + dx, s[1] + dy, s[2] + dx, s[3] + dy]));

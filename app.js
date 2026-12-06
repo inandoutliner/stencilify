@@ -118,6 +118,8 @@
   }
 
   // ---------- Bewerten ----------
+  // Deine letzte Wahl für diesen Buchstaben (gilt in Übersicht und Text vor dem Automatik-Vorschlag)
+  const ownCuts = (fid, ch) => { for (let i = st.votes.length - 1; i >= 0; i--) { const v = st.votes[i]; if (v.font === fid && v.ch === ch && v.chosen) return v.chosen.cuts; } return null; };
   const rated = (fid, ch) => st.votes.some((v) => v.font === fid && v.ch === ch);
   function nextGlyph() {
     // zuerst die aktuelle Schrift fertig, dann die nächste
@@ -169,7 +171,7 @@
   let lines = [], drag = null, sel = -1, zoom = false;
   const dGlyph = () => glyph(st.font.meta, st.font.font, st.cur.ch);
   const mmUnits = () => S.capHeight(st.font.font) / st.cap; // Polygon-Einheiten pro mm
-  $('r-draw').addEventListener('click', () => { if (!st.cur) return; lines = []; sel = -1; zoom = false; show('drawing'); drawStart(); drawRender(); });
+  $('r-draw').addEventListener('click', () => { if (!st.cur) return; lines = (ownCuts(st.cur.fid, st.cur.ch) || []).map((c) => c.slice()); sel = lines.length - 1; zoom = false; show('drawing'); drawStart(); drawRender(); });
   function drawStart() {
     const box = $('d-start');
     box.innerHTML = '<span class="muted" style="align-self:center">Start:</span>' + st.shown.map((p, i) => `<button class="btn chip" data-i="${i}">${'ABCD'[i]}</button>`).join('') + '<button class="btn chip" data-i="-1">leer</button>';
@@ -233,7 +235,7 @@
       if (job !== ovJob) return;
       const ch = ALL[i], g = glyph(meta, font, ch), el = box.children[i];
       if (!g.polys.length) { el.style.visibility = 'hidden'; continue; }
-      el.innerHTML = glyphSVG(g, S.best(g, st.W).cuts);
+      el.innerHTML = glyphSVG(g, ownCuts(meta.id, ch) || S.best(g, st.W).cuts);
       if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0));
     }
   }
@@ -243,7 +245,7 @@
   let lastText = null;
   function makeText() {
     const font = st.font.font, cap = +$('t-cap').value || 25, slit = +$('t-slit').value || 0.4;
-    const r = S.stencilText(font, $('t-text').value || ' ', { capMM: cap, slitMM: slit }, st.W);
+    const r = S.stencilText(font, $('t-text').value || ' ', { capMM: cap, slitMM: slit, override: (ch) => ownCuts(st.font.id, ch) }, st.W);
     lastText = r;
     $('t-info').textContent = r.polys.length ? `${r.width.toFixed(1)} × ${r.height.toFixed(1)} mm, Schrift ${st.font.meta.name}` : 'Kein Umriss';
     $('t-prev').innerHTML = r.polys.length ? S.toSVG(r).replace(/^<\?xml[^>]*>\s*/, '').replace(/width="[^"]*mm" height="[^"]*mm"/, '').replace('fill="#000"', 'fill="currentColor"') : '';
@@ -280,6 +282,7 @@
   // ---------- Ansichten ----------
   function show(v) {
     st.lastView = st.view; st.view = v;
+    if (st.lastView !== v) window.scrollTo(0, 0);
     for (const s of document.querySelectorAll('.view')) s.classList.toggle('on', s.id === 'v-' + v);
     for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', String(b.dataset.v === v || (v === 'drawing' && b.dataset.v === 'rate')));
     render();
