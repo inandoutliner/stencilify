@@ -185,7 +185,8 @@
     }
     return best;
   }
-  const atStem = (st, w) => st.x + st.side * w;
+  // bündig: Schlitzkante liegt genau an der Stammkante (Mitte eine halbe Schlitzbreite daneben, plus winzige Zugabe)
+  const atStem = (st, w) => st.x + st.side * (w / 2 + 4);
 
   // Buchten: Hülle minus Außenkontur, mit Mündung, Tiefe und Form
   function bays(o) {
@@ -570,5 +571,21 @@
     return L.join('\n') + '\n';
   }
 
-  return { VERSION, EM, FEATURES, DEFAULT_WEIGHTS, polysFromCommands, capHeight, slitUnits, glyphOf, makeGlyph, rulePlan, candidates, pick, best, features, cost, applyCuts, slitPoly, isSlant, samePlan, learn, learnStep, stencilText, toSVG, toDXF };
+  // Schnitt seitlich an die nächste senkrechte Strichkante schieben, so dass die Schlitzkante bündig anliegt.
+  // Gesucht wird in der Nähe (bis 0,1 em) nach einer Kante, die über viele Höhen entlang des Schnitts gleich liegt.
+  function snapToEdge(g, seg) {
+    const w = g.w, xm = (seg[0] + seg[2]) / 2, votes = new Map();
+    for (let i = 1; i < 30; i++) {
+      const t = i / 30, y = seg[1] + (seg[3] - seg[1]) * t, x = seg[0] + (seg[2] - seg[0]) * t;
+      for (const hx of hits(g.polys, 1, y)) if (Math.abs(hx - x) < 0.1 * EM) { const k = Math.round((hx - x + xm) / 8); votes.set(k, (votes.get(k) || 0) + 1); }
+    }
+    let best = null, bn = 0;
+    for (const [k, n] of votes) { const m = n + (votes.get(k - 1) || 0) + (votes.get(k + 1) || 0); if (m > bn || (m === bn && Math.abs(k * 8 - xm) < Math.abs(best * 8 - xm))) { bn = m; best = k; } }
+    if (best === null) return seg;
+    const ex = best * 8, ym = (seg[1] + seg[3]) / 2, inkLeft = depth(g.polys, ex - 20, ym) % 2 === 1 || depth(g.polys, ex + 20, ym) % 2 === 0;
+    const nx = ex + (inkLeft ? 1 : -1) * (w / 2 + 4), d = Math.round(nx - xm);
+    return [seg[0] + d, seg[1], seg[2] + d, seg[3]];
+  }
+
+  return { snapToEdge, VERSION, EM, FEATURES, DEFAULT_WEIGHTS, polysFromCommands, capHeight, slitUnits, glyphOf, makeGlyph, rulePlan, candidates, pick, best, features, cost, applyCuts, slitPoly, isSlant, samePlan, learn, learnStep, stencilText, toSVG, toDXF };
 });

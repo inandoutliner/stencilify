@@ -47,6 +47,7 @@ main{max-width:980px;margin:0 auto;padding:14px max(3vw,10px) 80px}
 .ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
 .ov .card{aspect-ratio:1/1.15;padding:3px}
 .ov .card.done::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--sel)}
+.nudge .btn{min-width:52px}.chip.on{background:var(--ink);color:var(--card)}
 .draw{background:var(--card);border:2px solid var(--line);border-radius:12px;touch-action:none;width:100%;max-width:560px;aspect-ratio:1;display:block;margin:0 auto}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
 textarea{width:100%;min-height:120px}
@@ -81,15 +82,26 @@ textarea{width:100%;min-height:120px}
     <div class="grid4" id="r-cards"></div>
     <div class="row">
       <button class="btn" id="r-none">Kein Schnitt nötig</button>
-      <button class="btn" id="r-draw">Keiner passt: selbst zeichnen</button>
+      <button class="btn" id="r-draw">Anpassen oder selbst zeichnen</button>
       <button class="btn" id="r-skip">Überspringen</button>
       <button class="btn" id="r-undo">Letzte zurücknehmen</button>
     </div>
   </section>
 
   <section id="v-drawing" class="view">
-    <div class="head"><span class="big" id="d-ch"></span><span class="muted">Ziehe mit dem Finger quer durch die Striche. Fast senkrechte Linien rasten senkrecht ein.</span></div>
+    <div class="head"><span class="big" id="d-ch"></span><span class="muted">Ziehe quer durch die Striche, oder übernimm einen Vorschlag. Tippe eine Linie an, um sie fein zu verschieben.</span></div>
+    <div class="row" id="d-start" style="margin:0 0 8px"></div>
     <svg id="d-svg" class="draw"></svg>
+    <p class="muted" id="d-pos" style="text-align:center;margin:6px 0 0"></p>
+    <div class="row nudge">
+      <button class="btn" data-n="-10" aria-label="0,5 mm nach links">◀◀</button>
+      <button class="btn" data-n="-1" aria-label="0,05 mm nach links">◀</button>
+      <button class="btn" data-n="1" aria-label="0,05 mm nach rechts">▶</button>
+      <button class="btn" data-n="10" aria-label="0,5 mm nach rechts">▶▶</button>
+      <button class="btn" id="d-snap">An Kante</button>
+      <button class="btn" id="d-zoom" aria-pressed="false">Lupe</button>
+      <button class="btn" id="d-del">Linie löschen</button>
+    </div>
     <div class="row">
       <button class="btn" id="d-undo">Linie zurück</button>
       <button class="btn" id="d-cancel">Abbrechen</button>

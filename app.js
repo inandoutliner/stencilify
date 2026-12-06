@@ -165,18 +165,38 @@
     st.cur = { fid: v.font, ch: v.ch }; fillSelect(); renderRate(); toast('Zurückgenommen: ' + v.ch);
   });
 
-  // ---------- Selbst zeichnen ----------
-  let lines = [], drag = null;
-  $('r-draw').addEventListener('click', () => { if (!st.cur) return; lines = []; show('drawing'); drawRender(); });
+  // ---------- Selbst zeichnen und fein verschieben ----------
+  let lines = [], drag = null, sel = -1, zoom = false;
+  const dGlyph = () => glyph(st.font.meta, st.font.font, st.cur.ch);
+  const mmUnits = () => S.capHeight(st.font.font) / st.cap; // Polygon-Einheiten pro mm
+  $('r-draw').addEventListener('click', () => { if (!st.cur) return; lines = []; sel = -1; zoom = false; show('drawing'); drawStart(); drawRender(); });
+  function drawStart() {
+    const box = $('d-start');
+    box.innerHTML = '<span class="muted" style="align-self:center">Start:</span>' + st.shown.map((p, i) => `<button class="btn chip" data-i="${i}">${'ABCD'[i]}</button>`).join('') + '<button class="btn chip" data-i="-1">leer</button>';
+  }
+  $('d-start').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const i = +b.dataset.i; lines = i < 0 ? [] : st.shown[i].cuts.map((s) => s.slice()); sel = lines.length ? 0 : -1; drawRender(); });
   function drawRender() {
-    const g = glyph(st.font.meta, st.font.font, st.cur.ch), svg = $('d-svg');
+    const g = dGlyph(), svg = $('d-svg'), w = g.w;
     $('d-ch').textContent = st.cur.ch;
     const cuts = lines.concat(drag && drag.seg ? [drag.seg] : []);
-    const tmp = document.createElement('div'); tmp.innerHTML = glyphSVG(g, cuts);
-    const s = tmp.firstChild; svg.setAttribute('viewBox', s.getAttribute('viewBox')); svg.innerHTML = s.innerHTML;
+    const res = S.applyCuts(g.polys, cuts, w);
+    const P = (polys) => polys.map((q) => 'M' + q.map((p) => p.X + ' ' + p.Y).join('L') + 'Z').join('');
+    let pad = 0.1 * Math.max(g.gw, g.h), sz = Math.max(g.gw, g.h) + 2 * pad, cx = g.x0 + g.gw / 2, cy = g.y0 + g.h / 2;
+    if (zoom && lines[sel]) { const s = lines[sel]; cx = (s[0] + s[2]) / 2; cy = (s[1] + s[3]) / 2; sz = Math.max(Math.abs(s[3] - s[1]) * 0.6, 0.25 * S.EM, 14 * w); }
+    svg.setAttribute('viewBox', `${cx - sz / 2} ${cy - sz / 2} ${sz} ${sz}`);
+    const slits = cuts.map((s, i) => `<path d="${P([S.slitPoly(s, w)])}" fill="var(--cut)" ${i === sel ? 'stroke="var(--sel)" stroke-width="' + sz / 160 + '"' : 'opacity=".85"'}/>`).join('');
+    svg.innerHTML = `<path d="${P(res)}" fill="currentColor" fill-rule="evenodd"/>${slits}`;
+    $('d-pos').textContent = lines[sel] ? `Linie ${sel + 1} von ${lines.length} gewählt · Schritt 0,05 mm` : lines.length ? 'Linie antippen, um sie zu wählen' : '';
     $('d-save').disabled = !lines.length; $('d-undo').disabled = !lines.length;
+    for (const b of document.querySelectorAll('.nudge .btn')) b.disabled = !lines[sel] && b.id !== 'd-zoom';
+    $('d-zoom').setAttribute('aria-pressed', String(zoom)); $('d-zoom').textContent = zoom ? 'Ganzer Buchstabe' : 'Lupe';
   }
   function pt(e) { const svg = $('d-svg'), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return [r.x, r.y]; }
+  function nearest([x, y]) {
+    let bi = -1, bd = Infinity;
+    lines.forEach((s, i) => { const dx = s[2] - s[0], dy = s[3] - s[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (y - s[1]) * dy) / L)), d = Math.hypot(x - s[0] - t * dx, y - s[1] - t * dy); if (d < bd) { bd = d; bi = i; } });
+    return bd < 0.06 * S.EM ? bi : -1;
+  }
   $('d-svg').addEventListener('pointerdown', (e) => { e.preventDefault(); $('d-svg').setPointerCapture(e.pointerId); drag = { a: pt(e), seg: null }; });
   $('d-svg').addEventListener('pointermove', (e) => {
     if (!drag) return; let [x, y] = pt(e); const [ax, ay] = drag.a;
@@ -185,14 +205,22 @@
   });
   $('d-svg').addEventListener('pointerup', () => {
     if (drag && drag.seg && Math.hypot(drag.seg[2] - drag.seg[0], drag.seg[3] - drag.seg[1]) > 0.03 * S.EM) {
-      const s = drag.seg; lines.push(s[1] <= s[3] ? s : [s[2], s[3], s[0], s[1]]);
-    }
+      const s = drag.seg; lines.push(s[1] <= s[3] ? s : [s[2], s[3], s[0], s[1]]); sel = lines.length - 1;
+    } else if (drag) { const i = nearest(drag.a); if (i >= 0) sel = i; }
     drag = null; drawRender();
   });
-  $('d-undo').addEventListener('click', () => { lines.pop(); drawRender(); });
-  $('d-cancel').addEventListener('click', () => show(st.lastView === 'drawing' ? 'rate' : 'rate'));
+  document.querySelector('.nudge').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-n]'); if (!b || !lines[sel]) return;
+    const d = Math.round(+b.dataset.n * 0.05 * mmUnits()), s = lines[sel];
+    lines[sel] = [s[0] + d, s[1], s[2] + d, s[3]]; drawRender();
+  });
+  $('d-snap').addEventListener('click', () => { if (!lines[sel]) return; lines[sel] = S.snapToEdge(dGlyph(), lines[sel]); drawRender(); toast('Schlitzkante an die Strichkante gelegt'); });
+  $('d-zoom').addEventListener('click', () => { zoom = !zoom; drawRender(); });
+  $('d-del').addEventListener('click', () => { if (!lines[sel]) return; lines.splice(sel, 1); sel = lines.length - 1; drawRender(); });
+  $('d-undo').addEventListener('click', () => { lines.pop(); sel = lines.length - 1; drawRender(); });
+  $('d-cancel').addEventListener('click', () => show('rate'));
   $('d-save').addEventListener('click', () => {
-    const g = glyph(st.font.meta, st.font.font, st.cur.ch), f = S.features(g, lines);
+    const f = S.features(dGlyph(), lines);
     show('rate'); vote({ cuts: lines.slice(), f, src: 'gezeichnet' }, 'gezeichnet');
   });
 
