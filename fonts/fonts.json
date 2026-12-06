@@ -1,0 +1,248 @@
+{
+ "hinweis": "Testschriften. Alle von Google Fonts (SIL OFL 1.1, Ultra: Apache 2.0). Die ersten 15 stammen aus inandoutliner/fontcollector (dort auf Latein+Deutsch verkleinert), die übrigen sind unveränderte Originale aus github.com/google/fonts.",
+ "fonts": [
+  {
+   "id": "archivo-black",
+   "name": "Archivo Black",
+   "file": "fonts/archivo-black.ttf",
+   "art": "Block",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Archivo+Black",
+   "veraendert": true
+  },
+  {
+   "id": "outfit",
+   "name": "Outfit",
+   "file": "fonts/outfit.ttf",
+   "art": "Grotesk",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Outfit",
+   "veraendert": true
+  },
+  {
+   "id": "young-serif",
+   "name": "Young Serif",
+   "file": "fonts/young-serif.ttf",
+   "art": "Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Young+Serif",
+   "veraendert": true
+  },
+  {
+   "id": "syne",
+   "name": "Syne",
+   "file": "fonts/syne.ttf",
+   "art": "Grotesk",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Syne",
+   "veraendert": true
+  },
+  {
+   "id": "bebas-neue",
+   "name": "Bebas Neue",
+   "file": "fonts/bebas-neue.ttf",
+   "art": "Schmal",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Bebas+Neue",
+   "veraendert": true
+  },
+  {
+   "id": "tilt-warp",
+   "name": "Tilt Warp",
+   "file": "fonts/tilt-warp.ttf",
+   "art": "Display",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Tilt+Warp",
+   "veraendert": true
+  },
+  {
+   "id": "bagel-fat-one",
+   "name": "Bagel Fat One",
+   "file": "fonts/bagel-fat-one.ttf",
+   "art": "Rund fett",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Bagel+Fat+One",
+   "veraendert": true
+  },
+  {
+   "id": "fraunces",
+   "name": "Fraunces",
+   "file": "fonts/fraunces.ttf",
+   "art": "Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Fraunces",
+   "veraendert": true
+  },
+  {
+   "id": "unbounded",
+   "name": "Unbounded",
+   "file": "fonts/unbounded.ttf",
+   "art": "Breit",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Unbounded",
+   "veraendert": true
+  },
+  {
+   "id": "bungee",
+   "name": "Bungee",
+   "file": "fonts/bungee.ttf",
+   "art": "Block",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Bungee",
+   "veraendert": true
+  },
+  {
+   "id": "anton",
+   "name": "Anton",
+   "file": "fonts/anton.ttf",
+   "art": "Schmal",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Anton",
+   "veraendert": true
+  },
+  {
+   "id": "dm-serif-display",
+   "name": "DM Serif Display",
+   "file": "fonts/dm-serif-display.ttf",
+   "art": "Dünne Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/DM+Serif+Display",
+   "veraendert": true
+  },
+  {
+   "id": "instrument-serif",
+   "name": "Instrument Serif",
+   "file": "fonts/instrument-serif.ttf",
+   "art": "Dünne Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Instrument+Serif",
+   "veraendert": true
+  },
+  {
+   "id": "bodoni-moda",
+   "name": "Bodoni Moda",
+   "file": "fonts/bodoni-moda.ttf",
+   "art": "Haarstrich",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Bodoni+Moda",
+   "veraendert": true
+  },
+  {
+   "id": "gloock",
+   "name": "Gloock",
+   "file": "fonts/gloock.ttf",
+   "art": "Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Gloock",
+   "veraendert": true
+  },
+  {
+   "id": "rye",
+   "name": "Rye",
+   "file": "fonts/rye.ttf",
+   "art": "Western",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Rye",
+   "veraendert": false
+  },
+  {
+   "id": "sancreek",
+   "name": "Sancreek",
+   "file": "fonts/sancreek.ttf",
+   "art": "Western",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Sancreek",
+   "veraendert": false
+  },
+  {
+   "id": "alfa-slab-one",
+   "name": "Alfa Slab One",
+   "file": "fonts/alfa-slab-one.ttf",
+   "art": "Slab",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Alfa+Slab+One",
+   "veraendert": false
+  },
+  {
+   "id": "abril-fatface",
+   "name": "Abril Fatface",
+   "file": "fonts/abril-fatface.ttf",
+   "art": "Haarstrich",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Abril+Fatface",
+   "veraendert": false
+  },
+  {
+   "id": "gilda-display",
+   "name": "Gilda Display",
+   "file": "fonts/gilda-display.ttf",
+   "art": "Dünne Serif",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Gilda+Display",
+   "veraendert": false
+  },
+  {
+   "id": "rozha-one",
+   "name": "Rozha One",
+   "file": "fonts/rozha-one.ttf",
+   "art": "Haarstrich",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Rozha+One",
+   "veraendert": false
+  },
+  {
+   "id": "fjalla-one",
+   "name": "Fjalla One",
+   "file": "fonts/fjalla-one.ttf",
+   "art": "Schmal",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Fjalla+One",
+   "veraendert": false
+  },
+  {
+   "id": "pacifico",
+   "name": "Pacifico",
+   "file": "fonts/pacifico.ttf",
+   "art": "Schreibschrift",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Pacifico",
+   "veraendert": false
+  },
+  {
+   "id": "lobster",
+   "name": "Lobster",
+   "file": "fonts/lobster.ttf",
+   "art": "Schreibschrift",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Lobster",
+   "veraendert": false
+  },
+  {
+   "id": "ultra",
+   "name": "Ultra",
+   "file": "fonts/ultra.ttf",
+   "art": "Slab",
+   "lizenz": "Apache-2.0",
+   "quelle": "https://fonts.google.com/specimen/Ultra",
+   "veraendert": false
+  },
+  {
+   "id": "titan-one",
+   "name": "Titan One",
+   "file": "fonts/titan-one.ttf",
+   "art": "Rund",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Titan+One",
+   "veraendert": false
+  },
+  {
+   "id": "poppins-bold",
+   "name": "Poppins Bold",
+   "file": "fonts/poppins-bold.ttf",
+   "art": "Geometrisch",
+   "lizenz": "OFL-1.1",
+   "quelle": "https://fonts.google.com/specimen/Poppins",
+   "veraendert": false
+  }
+ ]
+}
