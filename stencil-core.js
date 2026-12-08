@@ -516,6 +516,45 @@
     return out.length === 2 ? out : null;
   }
 
+  // Schnitt bündig an einer geraden Kante eines Lochs oder einer Bucht, in beide Richtungen durch den nächsten Strich
+  // (A: entlang der rechten Innenkante durch Spitze und Querstrich; B, R, E: am Stamm). Jonathans Zeichnungen, 8.12.2026.
+  function edgeCuts(g, R) {
+    const P = R.P, w = g.w, out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], dx = c.X - a.X, dy = c.Y - a.Y, L = Math.hypot(dx, dy);
+      if (L < 0.15 * g.h || Math.abs(dy) < Math.cos(35 * Math.PI / 180) * L) continue;
+      if (R.type === 'bay' && Math.abs(dx) > 0.04 * L) continue;
+      if (R.type === 'bay' && R.B && Math.min(segDist(a.X, a.Y, R.B.mouth[0], R.B.mouth[1]), segDist(c.X, c.Y, R.B.mouth[0], R.B.mouth[1])) < 0.8 * R.B.dep) continue; // nur der Grund der Bucht (Stamm)
+      const ux = dx / L, uy = dy / L, mx = (a.X + c.X) / 2, my = (a.Y + c.Y) / 2;
+      // Normale zur Fläche hin; auf der anderen Seite muss Schrift liegen (sonst ist es die Mündung einer Bucht)
+      let nx = -uy, ny = ux; if (!inPoly(P, mx + nx * 0.02 * EM, my + ny * 0.02 * EM)) { nx = -nx; ny = -ny; }
+      if (!inPoly(P, mx + nx * 0.02 * EM, my + ny * 0.02 * EM) || depth(g.polys, mx - nx * 0.01 * EM, my - ny * 0.01 * EM) % 2 !== 1) continue;
+      const o = w / 2 + 4, px = mx + nx * o, py = my + ny * o, S = 2 * EM;
+      const seg = [px - ux * S, py - uy * S, px + ux * S, py + uy * S], parts = trace(g, seg), Lt = 2 * S + 2 * w;
+      const im = parts.findIndex((p) => p.t0 <= 0.5 && p.t1 >= 0.5); if (im < 0 || parts[im].ink) continue;
+      let t0 = null, t1 = null;
+      const okInk = (p, nb) => p && p.ink && nb && !nb.ink && p.len >= 0.8 * w && p.len <= 0.5 * EM;
+      if (okInk(parts[im - 1], parts[im - 2])) t0 = parts[im - 1].t0 * Lt - 2 * w;
+      if (okInk(parts[im + 1], parts[im + 2])) t1 = parts[im + 1].t1 * Lt + 2 * w;
+      if (R.type === 'hole' ? t0 === null || t1 === null : t0 === null && t1 === null) continue;
+      if (t0 === null) t0 = parts[im].t0 * Lt; if (t1 === null) t1 = parts[im].t1 * Lt;
+      const ax = seg[0] - ux * w, ay = seg[1] - uy * w;
+      let s2 = [ax + ux * t0, ay + uy * t0, ax + ux * t1, ay + uy * t1].map(Math.round);
+      if (s2[1] > s2[3]) s2 = [s2[2], s2[3], s2[0], s2[1]];
+      out.push(s2);
+    }
+    return out;
+  }
+  // Schnitte auf einer Linie (gleiche Lage, überlappend) zu einem zusammenfassen
+  function mergeLine(cuts) {
+    const out = [];
+    for (const s of cuts.slice().sort((p, q) => p[1] - q[1])) {
+      const l = out.find((o) => isSlant(o) === isSlant(s) && Math.abs(o[0] - s[0]) < 0.012 * EM && Math.abs(o[2] - s[2]) < 0.012 * EM && s[1] <= o[3] + 0.02 * EM);
+      if (l) { if (s[3] > l[3]) { l[2] = s[2]; l[3] = s[3]; } } else out.push(s.slice());
+    }
+    return out;
+  }
+
   // ---------- Kandidaten ----------
   // Liefert alle Pläne eines Buchstabens, mit Merkmalen, sortiert nach Kosten.
   function candidates(g, W) {
@@ -560,6 +599,14 @@
       an.regions.forEach((R) => { if (R.type !== 'hole' || covers(c, an.regions.indexOf(R))) return; const r = radialCuts(g, R, vertical); if (r) c = c.concat(r); });
       if (c.length) addPlan(complete(c, true), vertical ? 'strahl-senkrecht' : 'strahl');
     }
+    // bündig an geraden Kanten (Löcher und Buchten): jeder Schnitt einzeln, und alle auf derselben Linie zusammen
+    const eCuts = []; an.regions.forEach((R) => { for (const s of edgeCuts(g, R)) eCuts.push(s); });
+    eCuts.sort((a, b) => (b[2] - b[0] > 0) - (a[2] - a[0] > 0)); // nach rechts unten zuerst (wie Jonathans A)
+    for (const s of eCuts) {
+      const same = eCuts.filter((o) => Math.abs(o[0] - s[0] - (o[1] - s[1]) * (s[2] - s[0]) / ((s[3] - s[1]) || 1)) < 0.012 * EM && isSlant(o) === isSlant(s));
+      addPlan(complete(mergeLine(same), true), 'kante');
+      if (same.length > 1) { addPlan(complete([s], true), 'kante'); addPlan([s], 'kante'); }
+    }
     // nur Löcher, ohne Buchten
     addPlan(complete([], true).filter((s) => trace(g, s).some((p) => p.hole >= 0)), 'nur-loecher');
     for (const p of plans) {
@@ -569,12 +616,12 @@
     g._cand = plans;
     return rescore(plans, W);
   }
-  function rescore(plans, W) { for (const p of plans) p.cost = cost(p.f, W); return plans.slice().sort((a, b) => a.cost - b.cost); }
+  function rescore(plans, W) { plans.forEach((p, i) => { p.cost = cost(p.f, W); p.ord = i; }); return plans.slice().sort((a, b) => Math.abs(a.cost - b.cost) < 0.05 ? a.ord - b.ord : a.cost - b.cost); }
   // Bis zu n Kandidaten zum Bewerten: deutlich verschieden, höchstens maxSlant schräge.
   // Der letzte Platz geht an den besten schrägen Kandidaten, falls noch keiner dabei ist (zum Lernen).
   const midX = (s) => (s[0] + s[2]) / 2;
   const nearPlan = (A, B) => A.length === B.length && A.every((a) => B.some((b) => Math.abs(midX(a) - midX(b)) < 0.035 * EM && isSlant(a) === isSlant(b)));
-  const FAMILIES = ['strahl', 'stamm-spitze'];
+  const FAMILIES = ['kante', 'strahl', 'stamm-spitze'];
   function pick(plans, n = 4, maxSlant = 2) {
     const out = []; let sl = 0;
     const ok = (p) => !out.includes(p) && !(p.slanted && sl >= maxSlant) && !out.some((q) => nearPlan(q.cuts, p.cuts));
