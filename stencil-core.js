@@ -40,6 +40,8 @@
     ['centerLower', 2, 'Klein/Ziffer: Abstand von der Mitte der Fläche'],
     ['offAxis', 0.5, 'Abstand von der Buchstabenmitte'],
     ['notRule', 3, 'weicht vom Regel-Plan ab'],
+    // ab hier neu (8.12.2026); ältere Bewertungen haben diese Werte nicht und zählen dort mit 0
+    ['radial', 1, 'Stege einzeln aus dem Innenteil (abstrahlend)'],
   ];
   const FIDX = Object.fromEntries(FEATURES.map((f, i) => [f[0], i]));
   const DEFAULT_WEIGHTS = FEATURES.map((f) => f[1]);
@@ -339,7 +341,7 @@
     for (const o of opts) if (!uniq.some((u) => sameSeg(u.seg, o.seg))) uniq.push(o);
     return uniq;
   }
-  const sameSeg = (a, b) => Math.abs(a[0] - b[0]) < 0.012 * EM && Math.abs(a[2] - b[2]) < 0.012 * EM;
+  const sameSeg = (a, b) => Math.abs(a[0] - b[0]) < 0.012 * EM && Math.abs(a[2] - b[2]) < 0.012 * EM && Math.abs(a[1] - b[1]) < 0.05 * EM && Math.abs(a[3] - b[3]) < 0.05 * EM;
   const samePlan = (A, B) => A.length === B.length && A.every((a) => B.some((b) => sameSeg(a, b)));
 
   // ---------- Strecke durch den Buchstaben verfolgen ----------
@@ -452,7 +454,67 @@
     for (const s of cuts) f[FIDX.offAxis] += Math.abs((s[0] + s[2]) / 2 - an.gx) / gw;
     return f;
   }
-  const cost = (f, W) => f.reduce((s, v, i) => s + v * W[i], 0);
+  const cost = (f, W) => W.reduce((s, w, i) => s + (f[i] || 0) * w, 0);
+
+  // ---------- Zusätzliche Varianten (Jonathans Zeichnungen, 8.12.2026) ----------
+  // Schnitt auf die Strecke kürzen, die wirklich Schrift durchtrennt (plus Rand), damit er nicht durch Luft läuft
+  function trimSeg(g, seg) {
+    const parts = trace(g, seg), ink = parts.filter((p) => p.ink); if (!ink.length) return seg;
+    const L0 = Math.hypot(seg[2] - seg[0], seg[3] - seg[1]) || 1, ux = (seg[2] - seg[0]) / L0, uy = (seg[3] - seg[1]) / L0;
+    const ax = seg[0] - ux * g.w, ay = seg[1] - uy * g.w, L = L0 + 2 * g.w, m = 2 * g.w;
+    const t0 = Math.max(0, ink[0].t0 * L - m), t1 = Math.min(L, ink[ink.length - 1].t1 * L + m);
+    return [ax + ux * t0, ay + uy * t0, ax + ux * t1, ay + uy * t1].map(Math.round);
+  }
+  // Spitze Bucht (N, M, V …): Schnitt bündig an der Stammkante neben der Spitze, durch das Ende der Diagonale
+  // Eine Bucht kann mehrere Spitzen haben (M unten: links und rechts) – je Spitze mit Stammkante ein Schnitt.
+  function tipStemCuts(g, R) {
+    if (R.type !== 'bay' || R.kind !== 'tip') return [];
+    const P = R.P, m = R.B.mouth, dep = R.B.dep, md = (p) => segDist(p.X, p.Y, m[0], m[1]);
+    const my0 = (m[0].Y + m[1].Y) / 2, out = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], c = P[(i + 1) % P.length], L = Math.abs(c.Y - a.Y);
+      if (Math.abs(c.X - a.X) > 0.04 * L || L < 0.08 * g.h) continue;
+      const far = md(a) > md(c) ? a : c; if (md(far) < 0.8 * dep) continue; // Kante reicht bis in die Spitze
+      const x = (a.X + c.X) / 2, my = (a.Y + c.Y) / 2, side = inPoly(P, x + 0.02 * EM, my) ? 1 : inPoly(P, x - 0.02 * EM, my) ? -1 : 0;
+      if (!side) continue;
+      const up = my0 > far.Y ? -1 : 1; // vom Mund weg, zur Spitze hin
+      // von innen aus der Bucht zur Spitze hin durch den ersten Strich, dann Schluss
+      const xx = Math.round(x + side * (g.w / 2 + 4)), y0 = Math.round(far.Y - up * 0.05 * EM);
+      const seg = [xx, y0, xx, y0 + up * 2 * EM], parts = trace(g, seg), i0 = parts.findIndex((p) => p.ink);
+      if (i0 < 0 || !parts[i0 + 1] || parts[i0].len < 1.2 * g.w || parts[i0].len > 0.5 * EM) continue;
+      const Lt = 2 * EM + 2 * g.w, ya = y0 - up * g.w, t0 = parts[i0].t0 * Lt - 2 * g.w, t1 = parts[i0].t1 * Lt + 2 * g.w;
+      const s1 = Math.round(ya + up * t0), s2 = Math.round(ya + up * t1), cutS = [xx, Math.min(s1, s2), xx, Math.max(s1, s2)];
+      if (!out.some((o) => Math.abs(o[0] - xx) < 0.03 * EM)) out.push(cutS);
+    }
+    return out;
+  }
+  // Loch: zwei einzelne Stege, einer nach oben, einer nach unten, jeder an der dünnsten Stelle (abstrahlend)
+  function radialCuts(g, R, vertical) {
+    const b = R.b, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, hw = b.x1 - b.x0, out = [];
+    for (const dir of [-1, 1]) {
+      let best = null;
+      const xs = [-0.25, -0.12, 0, 0.12, 0.25].map((f) => cx + f * hw), angs = vertical ? [0] : [-35, -25, -15, -5, 0, 5, 15, 25, 35];
+      for (const ox of xs) for (const deg of angs) {
+        if (!vertical && ox !== cx) continue; // schräge nur aus der Mitte
+        const a = deg * Math.PI / 180, dx = Math.sin(a), dy = dir * Math.cos(a);
+        const seg = [ox, cy, ox + dx * EM, cy + dy * EM].map(Math.round), parts = trace(g, seg);
+        // erst Luft im Loch, dann ein Strich, dann Luft (draußen oder anderes Loch)
+        const i0 = parts.findIndex((p) => p.ink); if (i0 < 1 || !parts[i0 + 1] || parts[i0 + 1].ink) continue;
+        if (parts[i0 - 1].hole < 0) continue;
+        const ink = parts[i0]; if (ink.len < 1.2 * g.w) continue;
+        const score = ink.len * (1 + 0.006 * Math.abs(deg)) + 0.3 * Math.abs(ox - cx);
+        if (!best || score < best.score) {
+          const L = Math.hypot(seg[2] - seg[0], seg[3] - seg[1]) + 2 * g.w, ux = dx, uy = dy, ax = seg[0] - ux * g.w, ay = seg[1] - uy * g.w;
+          const t0 = ink.t0 * L - 2 * g.w, t1 = ink.t1 * L + 2 * g.w;
+          let s2 = [ax + ux * t0, ay + uy * t0, ax + ux * t1, ay + uy * t1].map(Math.round);
+          if (s2[1] > s2[3]) s2 = [s2[2], s2[3], s2[0], s2[1]];
+          best = { score, seg: s2 };
+        }
+      }
+      if (best) out.push(best.seg);
+    }
+    return out.length === 2 ? out : null;
+  }
 
   // ---------- Kandidaten ----------
   // Liefert alle Pläne eines Buchstabens, mit Merkmalen, sortiert nach Kosten.
@@ -467,6 +529,8 @@
     // Flächen, die verbunden werden sollen: alle Löcher und die Buchten, die der Regel-Plan schneidet
     const ruleF = rule.map((s) => trace(g, s));
     const need = an.regions.map((R, k) => R.type === 'hole' || ruleF.some((parts) => parts.some((p) => p.bay === k)));
+    // auch tiefe Spitzen und Bögen, wenn der Regel-Plan sie auslässt (z. B. Serifen-N)
+    const needAll = an.regions.map((R, k) => need[k] || (R.type === 'bay' && R.kind !== 'flat' && R.kind !== 'side' && R.dep >= 0.35 * g.h));
     const covers = (cuts, k) => cuts.some((s) => trace(g, s).some((p) => !p.ink && (p.hole === k || p.bay === k)));
     const complete = (cuts, vertOnly) => {
       const out = cuts.slice();
@@ -481,9 +545,27 @@
       addPlan(complete(base.concat([o.seg]), true), o.tag);
       addPlan(complete([o.seg], true), o.tag);
     }));
+    // Spitzen bündig am Stamm (N, M): alle spitzen Buchten so, Rest ergänzt
+    const tsCuts = [].concat(...an.regions.map((R) => tipStemCuts(g, R)));
+    if (tsCuts.length) {
+      addPlan(tsCuts.slice(), 'stamm-spitze');
+      let c = tsCuts.slice();
+      an.regions.forEach((R, k) => { if (!needAll[k] || covers(c, k)) return; const o = opts[k].find((o) => o.tag !== 'slant'); if (o) c.push(o.seg); });
+      addPlan(c, 'stamm-spitze');
+      addPlan(complete(tsCuts, true), 'stamm-spitze');
+    }
+    // Löcher mit zwei einzelnen Stegen (abstrahlend), frei geneigt und senkrecht
+    for (const vertical of [false, true]) {
+      let c = [];
+      an.regions.forEach((R) => { if (R.type !== 'hole' || covers(c, an.regions.indexOf(R))) return; const r = radialCuts(g, R, vertical); if (r) c = c.concat(r); });
+      if (c.length) addPlan(complete(c, true), vertical ? 'strahl-senkrecht' : 'strahl');
+    }
     // nur Löcher, ohne Buchten
     addPlan(complete([], true).filter((s) => trace(g, s).some((p) => p.hole >= 0)), 'nur-loecher');
-    for (const p of plans) { p.f = features(g, p.cuts); if (!samePlan(p.cuts, rule)) p.f[FIDX.notRule] = 1; p.slanted = p.cuts.some(isSlant); }
+    for (const p of plans) {
+      p.f = features(g, p.cuts); if (!samePlan(p.cuts, rule)) p.f[FIDX.notRule] = 1; p.slanted = p.cuts.some(isSlant);
+      if (p.src.startsWith('strahl')) { p.f[FIDX.radial] = 1 + 0.5 * p.f[FIDX.slant]; p.f[FIDX.slant] = 0; }
+    }
     g._cand = plans;
     return rescore(plans, W);
   }
@@ -492,14 +574,17 @@
   // Der letzte Platz geht an den besten schrägen Kandidaten, falls noch keiner dabei ist (zum Lernen).
   const midX = (s) => (s[0] + s[2]) / 2;
   const nearPlan = (A, B) => A.length === B.length && A.every((a) => B.some((b) => Math.abs(midX(a) - midX(b)) < 0.035 * EM && isSlant(a) === isSlant(b)));
+  const FAMILIES = ['strahl', 'stamm-spitze'];
   function pick(plans, n = 4, maxSlant = 2) {
     const out = []; let sl = 0;
-    const ok = (p) => !(p.slanted && sl >= maxSlant) && !out.some((q) => nearPlan(q.cuts, p.cuts));
-    for (const p of plans) { if (out.length >= n - 1) break; if (ok(p)) { out.push(p); if (p.slanted) sl++; } }
-    const sp = !sl && plans.find((p) => p.slanted && ok(p));
-    if (sp) out.push(sp);
-    for (const p of plans) { if (out.length >= n) break; if (!out.includes(p) && ok(p)) { out.push(p); if (p.slanted) sl++; } }
-    for (const p of plans) { if (out.length >= n) break; if (!out.includes(p) && !out.some((q) => samePlan(q.cuts, p.cuts)) && !(p.slanted && sl >= maxSlant)) { out.push(p); if (p.slanted) sl++; } }
+    const ok = (p) => !out.includes(p) && !(p.slanted && sl >= maxSlant) && !out.some((q) => nearPlan(q.cuts, p.cuts));
+    const take = (p) => { out.push(p); if (p.slanted) sl++; };
+    for (const p of plans) { if (out.length >= 2) break; if (ok(p)) take(p); }
+    // je Familie (abstrahlende Stege, Stamm an der Spitze) der beste Vertreter, falls noch keiner dabei
+    for (const fam of FAMILIES) { if (out.length >= n || out.some((q) => q.src.startsWith(fam))) continue; const p = plans.find((q) => q.src.startsWith(fam) && ok(q)); if (p) take(p); }
+    if (!sl && out.length < n) { const p = plans.find((q) => q.slanted && ok(q)); if (p) take(p); }
+    for (const p of plans) { if (out.length >= n) break; if (ok(p)) take(p); }
+    for (const p of plans) { if (out.length >= n) break; if (!out.includes(p) && !out.some((q) => samePlan(q.cuts, p.cuts)) && !(p.slanted && sl >= maxSlant)) take(p); }
     return out;
   }
   const best = (g, W) => candidates(g, W)[0];
@@ -510,7 +595,7 @@
     const out = W.slice();
     for (const of of otherFs) {
       const d = cost(of, out) - cost(chosenF, out);
-      if (d < margin) for (let i = 0; i < out.length; i++) out[i] = Math.max(0, out[i] + lr * (of[i] - chosenF[i]));
+      if (d < margin) for (let i = 0; i < out.length; i++) out[i] = Math.max(0, out[i] + lr * ((of[i] || 0) - (chosenF[i] || 0)));
     }
     return out;
   }
