@@ -111,7 +111,31 @@
   // Ein Buchstabe als Objekt für planGlyph/candidates. w = Schlitzbreite.
   function glyphOf(font, ch, w) {
     const polys = polysFromCommands(font.charToGlyph(ch).getPath(0, 0, 1000).commands);
-    return makeGlyph(polys, ch, w);
+    const g = makeGlyph(polys, ch, w), a = fontSlant(font);
+    if (Math.abs(a) > 4) g.slant = Math.tan(a * Math.PI / 180);
+    return g;
+  }
+  // Neigung einer Schreibschrift (Pacifico, Lobster …) in Grad, aus den langen, fast senkrechten Kanten einiger Buchstaben (gewichteter Median).
+  // Jonathans Zeichnungen (9.12.2026): bei solchen Schriften laufen die Schnitte entlang der Schriftneigung.
+  const SLANT = new WeakMap();
+  function fontSlant(font) {
+    if (SLANT.has(font)) return SLANT.get(font);
+    const A = [];
+    for (const ch of 'lIhdbkHEBDLPT') for (const q of polysFromCommands(font.charToGlyph(ch).getPath(0, 0, 1000).commands)) for (let i = 0; i < q.length; i++) {
+      const a = q[i], c = q[(i + 1) % q.length], dx = c.X - a.X, dy = c.Y - a.Y, L = Math.hypot(dx, dy);
+      if (L < 1 || Math.abs(dx) > 0.6 * Math.abs(dy)) continue;
+      let ang = Math.atan2(dx, dy) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180; A.push([ang, L]);
+    }
+    A.sort((p, q) => p[0] - q[0]);
+    const tot = A.reduce((t, a) => t + a[1], 0); let acc = 0, r = 0;
+    for (const a of A) { acc += a[1]; if (acc >= tot / 2) { r = a[0]; break; } }
+    SLANT.set(font, r); return r;
+  }
+  // Geneigte Schrift: aufgerichtete Kopie (x' = x − y·t); Schnitte hin und zurück
+  const shearSeg = (s, t) => [Math.round(s[0] - s[1] * t), s[1], Math.round(s[2] - s[3] * t), s[3]];
+  function upright(g) {
+    if (!g.up) { const t = g.slant; g.up = makeGlyph(g.polys.map((q) => q.map((p) => ({ X: Math.round(p.X - p.Y * t), Y: p.Y }))), g.ch, g.w); }
+    return g.up;
   }
   function makeGlyph(polys, ch, w) {
     const g = { ch, polys, w };
@@ -389,6 +413,7 @@
 
   // ---------- Merkmale eines Plans ----------
   function features(g, cuts) {
+    if (g.slant) return features(upright(g), cuts.map((c) => shearSeg(c, g.slant)));
     const f = new Array(FEATURES.length).fill(0);
     if (!g.polys.length) return f;
     const an = analyze(g), w = g.w, gh = g.h || EM, gw = g.gw || EM;
@@ -560,6 +585,10 @@
   function candidates(g, W) {
     W = W || DEFAULT_WEIGHTS;
     if (g._cand) return rescore(g._cand, W);
+    if (g.slant) {
+      g._cand = candidates(upright(g), W).map((p) => Object.assign({}, p, { cuts: p.cuts.map((c) => shearSeg(c, -g.slant)) }));
+      return rescore(g._cand, W);
+    }
     const an = analyze(g), rule = rulePlan(g), plans = [];
     const addPlan = (cuts, src) => { if (!plans.some((p) => samePlan(p.cuts, cuts))) plans.push({ cuts, src }); };
     addPlan(rule, 'regel');
@@ -585,7 +614,7 @@
       addPlan(complete([o.seg], true), o.tag);
     }));
     // Spitzen bündig am Stamm (N, M): alle spitzen Buchten so, Rest ergänzt
-    const tsCuts = [].concat(...an.regions.map((R) => tipStemCuts(g, R)));
+    const tsCuts = [].concat(...an.regions.map((R) => tipStemCuts(g, R))).filter((c, i, a) => !a.slice(0, i).some((o) => Math.abs(o[0] - c[0]) < 0.03 * EM && o[1] < c[3] && c[1] < o[3]));
     if (tsCuts.length) {
       addPlan(tsCuts.slice(), 'stamm-spitze');
       let c = tsCuts.slice();
