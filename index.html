@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stencilify</title>
+<style>
+/* VOICE: Werkstatt, ruhig, ein Werkzeug zum Abstimmen mit dem Daumen.
+   IDEA: Schneidematte mit Rasterlinien, darauf weiße Folienkarten.
+   PICTURE: die Buchstaben selbst, groß, mit roten Schlitzen.
+   COLOUR and TYPE: Mattengrün als Grund, Folienweiß, Tintenschwarz, Signalrot für Schlitze. Systemschrift.
+   LAYOUT: eine Spalte fürs Handy, oben Schrift und Buchstabe, darunter 2×2 Kandidaten, unten die Knöpfe. */
+:root{color-scheme:light dark;
+  --mat:light-dark(#dfe7de,#14201b);--grid:light-dark(#c9d5c8,#1f2f28);--card:light-dark(#fff,#1d2522);
+  --ink:light-dark(#16181a,#eef2ee);--soft:light-dark(#5d6b63,#9fb0a6);--cut:#ff3b1f;--sel:light-dark(#0b6b4b,#43c08f);--line:light-dark(#c2ccc3,#33443c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--mat);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+header{position:sticky;top:0;z-index:5;background:var(--mat);border-bottom:1px solid var(--line);padding:8px max(3vw,10px) 0}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{font-size:20px;margin:0 8px 0 0;letter-spacing:.01em}
+select,input,button,textarea{font:inherit;font-size:16px;color:var(--ink)}
+select,input[type=text],input[type=number],textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+select{flex:1 1 180px;max-width:340px}
+nav{display:flex;gap:2px;margin-top:8px;overflow-x:auto}
+nav button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:10px 12px;min-height:44px;cursor:pointer;color:var(--soft)}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--cut);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:14px max(3vw,10px) 80px}
+.view{display:none}.view.on{display:block}
+.head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.big{font-size:44px;line-height:1;font-weight:700;min-width:1.2em}
+.muted{color:var(--soft);font-size:14px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;flex:1 1 120px;align-self:center}.bar i{display:block;height:100%;background:var(--sel)}
+.grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(min-width:760px){.grid4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.card{position:relative;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:6px;cursor:pointer;aspect-ratio:1/1.08;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+.card:hover{border-color:var(--soft)}.card:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.card svg{flex:1;width:100%;height:100%}
+.card .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);padding:0 4px}
+.card .tag{background:var(--mat);border-radius:6px;padding:0 6px}
+.card.picked{border-color:var(--sel);box-shadow:0 0 0 3px var(--sel) inset}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.btn.main{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.ov{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.ov .card{aspect-ratio:1/1.15;padding:3px}
+.ov .card.done::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--sel)}
+.nudge .btn{min-width:52px}.chip.on{background:var(--ink);color:var(--card)}
+.draw{background:var(--card);border:2px solid var(--line);border-radius:12px;touch-action:none;width:100%;max-width:560px;aspect-ratio:1;display:block;margin:0 auto}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
+textarea{width:100%;min-height:120px}
+.prev{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;max-height:60vh}
+.prev svg{width:100%;height:auto;display:block}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.form label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+.note{background:var(--card);border-left:4px solid var(--cut);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Stencilify</h1>
+    <select id="font" aria-label="Schrift"></select>
+    <label class="btn" style="display:inline-flex;align-items:center">+ Schrift<input id="upload" type="file" accept=".ttf,.otf,.woff" hidden></label>
+  </div>
+  <nav role="tablist">
+    <button data-v="rate" aria-selected="true">Bewerten</button>
+    <button data-v="over" aria-selected="false">Übersicht</button>
+    <button data-v="text" aria-selected="false">Text</button>
+    <button data-v="data" aria-selected="false">Daten</button>
+  </nav>
+</header>
+<main>
+  <section id="v-rate" class="view on">
+    <div class="head"><span class="big" id="r-ch">…</span><span id="r-info" class="muted">Lade Schriften …</span><div class="bar"><i id="r-bar" style="width:0"></i></div></div>
+    <p class="muted" id="r-hint" style="margin:0 0 8px">Tippe den besten Vorschlag an. Rot = Schlitz.</p>
+    <div class="grid4" id="r-cards"></div>
+    <div class="row">
+      <button class="btn" id="r-none">Kein Schnitt nötig</button>
+      <button class="btn" id="r-draw">Anpassen oder selbst zeichnen</button>
+      <button class="btn" id="r-skip">Überspringen</button>
+      <button class="btn" id="r-undo">Letzte zurücknehmen</button>
+    </div>
+  </section>
+
+  <section id="v-drawing" class="view">
+    <div class="head"><span class="big" id="d-ch"></span><span class="muted">Ziehe quer durch die Striche, oder übernimm einen Vorschlag. Tippe eine Linie an, um sie fein zu verschieben.</span></div>
+    <div class="row" id="d-start" style="margin:0 0 8px"></div>
+    <svg id="d-svg" class="draw"></svg>
+    <p class="muted" id="d-pos" style="text-align:center;margin:6px 0 0"></p>
+    <div class="row nudge">
+      <button class="btn" data-n="-10" aria-label="0,5 mm nach links">◀◀</button>
+      <button class="btn" data-n="-1" aria-label="0,05 mm nach links">◀</button>
+      <button class="btn" data-n="1" aria-label="0,05 mm nach rechts">▶</button>
+      <button class="btn" data-n="10" aria-label="0,5 mm nach rechts">▶▶</button>
+      <button class="btn" id="d-snap">An Kante</button>
+      <button class="btn" id="d-zoom" aria-pressed="false">Lupe</button>
+      <button class="btn" id="d-del">Linie löschen</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="d-undo">Linie zurück</button>
+      <button class="btn" id="d-cancel">Abbrechen</button>
+      <button class="btn main" id="d-save">Speichern</button>
+    </div>
+  </section>
+
+  <section id="v-over" class="view">
+    <div class="head"><span class="muted" id="o-info">Alle Buchstaben dieser Schrift. Grüner Punkt = von dir festgelegt, sonst automatisch nach dem gelernten Stand. Tippe einen schlechten an, um ihn nachzuarbeiten.</span></div>
+    <div class="ov" id="o-grid"></div>
+  </section>
+
+  <section id="v-text" class="view">
+    <div class="form">
+      <label>Text<input type="text" id="t-text" value="Hauke"></label>
+      <label>Höhe Großbuchstaben (mm)<input type="number" id="t-cap" value="25" min="3" step="1"></label>
+      <label>Schlitzbreite (mm)<input type="number" id="t-slit" value="0.4" min="0.05" step="0.05"></label>
+    </div>
+    <div class="row"><button class="btn main" id="t-go">Vorschau</button><button class="btn" id="t-svg">SVG laden</button><button class="btn" id="t-dxf">DXF laden</button><button class="btn" id="t-copy">SVG kopieren</button></div>
+    <p class="muted" id="t-info"></p>
+    <div class="prev" id="t-prev"></div>
+  </section>
+
+  <section id="v-data" class="view">
+    <p id="s-mode" class="note">Speicher wird geprüft …</p>
+    <div class="form">
+      <label>Höhe Großbuchstaben beim Bewerten (mm)<input type="number" id="s-cap" value="25" min="3" step="1"></label>
+      <label>Schlitzbreite (mm)<input type="number" id="s-slit" value="0.4" min="0.05" step="0.05"></label>
+    </div>
+    <div class="row"><button class="btn" id="s-copy">Bewertungen kopieren (JSON)</button><button class="btn" id="s-dl">Als Datei laden</button></div>
+    <h3>Gewichte</h3>
+    <p class="muted">Höher = dieser Fehler zählt mehr. Startwert aus den Regeln, aktuell nach deinen Bewertungen.</p>
+    <table><thead><tr><th>Merkmal</th><th>Start</th><th>Jetzt</th></tr></thead><tbody id="s-w"></tbody></table>
+    <h3>Bewertungen einlesen</h3>
+    <textarea id="s-in" placeholder="JSON hier einfügen"></textarea>
+    <div class="row"><button class="btn" id="s-import">Einlesen</button></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script src="vendor/opentype.min.js"></script>
+<script src="vendor/clipper.js"></script>
+<script src="stencil-core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
