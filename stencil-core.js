@@ -25,7 +25,7 @@
     ['holeLoose', 20, 'Loch hängt nirgends am Gitter'],
     ['holeOneSide', 8, 'Loch nur oben oder nur unten gehalten'],
     ['thin', 3, 'Strich dünner als 3 Schlitzbreiten'],
-    ['serifOff', 10, 'kleines Stück (Serife) abgetrennt'],
+    ['serifOff', 6, 'kleines Stück (Serife) abgetrennt'],
     ['inkCut', 1, 'durchschnittene Strichlänge'],
     ['cuts', 0.6, 'Anzahl Schnitte'],
     ['lines', 1, 'mehr als eine Flucht'],
@@ -562,7 +562,8 @@
       if (okInk(parts[im - 1], parts[im - 2])) t0 = parts[im - 1].t0 * Lt - 2 * w;
       if (okInk(parts[im + 1], parts[im + 2])) t1 = parts[im + 1].t1 * Lt + 2 * w;
       if (R.type === 'hole' ? t0 === null || t1 === null : t0 === null && t1 === null) continue;
-      if (t0 === null) t0 = parts[im].t0 * Lt; if (t1 === null) t1 = parts[im].t1 * Lt;
+      // eine Seite ohne Strich: nicht weiter als die Kante selbst (sonst läuft der Schnitt durch die Luft davon)
+      if (t0 === null) t0 = Math.max(parts[im].t0 * Lt, S + w - L / 2); if (t1 === null) t1 = Math.min(parts[im].t1 * Lt, S + w + L / 2);
       const ax = seg[0] - ux * w, ay = seg[1] - uy * w;
       let s2 = [ax + ux * t0, ay + uy * t0, ax + ux * t1, ay + uy * t1].map(Math.round);
       if (s2[1] > s2[3]) s2 = [s2[2], s2[3], s2[0], s2[1]];
@@ -590,7 +591,7 @@
       return rescore(g._cand, W);
     }
     const an = analyze(g), rule = rulePlan(g), plans = [];
-    const addPlan = (cuts, src) => { if (!plans.some((p) => samePlan(p.cuts, cuts))) plans.push({ cuts, src }); };
+    const addPlan = (cuts, src) => { const e = plans.find((p) => samePlan(p.cuts, cuts)); if (!e) plans.push({ cuts, src }); else if (src === 'kante' && e.src !== 'regel') e.src = src; };
     addPlan(rule, 'regel');
     addPlan([], 'leer');
     const opts = an.regions.map((R) => regionOptions(g, R));
@@ -634,7 +635,7 @@
     for (const s of eCuts) {
       const same = eCuts.filter((o) => Math.abs(o[0] - s[0] - (o[1] - s[1]) * (s[2] - s[0]) / ((s[3] - s[1]) || 1)) < 0.012 * EM && isSlant(o) === isSlant(s));
       addPlan(complete(mergeLine(same), true), 'kante');
-      if (same.length > 1) { addPlan(complete([s], true), 'kante'); addPlan([s], 'kante'); }
+      if (same.length > 1 && eCuts.indexOf(s) >= 0 && an.regions.some((R) => R.type === 'hole' && edgeCuts(g, R).some((o) => o === s || (o[0] === s[0] && o[1] === s[1])))) { addPlan(complete([s], true), 'kante'); addPlan([s], 'kante'); }
     }
     // nur Löcher, ohne Buchten
     addPlan(complete([], true).filter((s) => trace(g, s).some((p) => p.hole >= 0)), 'nur-loecher');
@@ -649,7 +650,7 @@
   // Bis zu n Kandidaten zum Bewerten: deutlich verschieden, höchstens maxSlant schräge.
   // Der letzte Platz geht an den besten schrägen Kandidaten, falls noch keiner dabei ist (zum Lernen).
   const midX = (s) => (s[0] + s[2]) / 2;
-  const nearPlan = (A, B) => A.length === B.length && A.every((a) => B.some((b) => Math.abs(midX(a) - midX(b)) < 0.035 * EM && isSlant(a) === isSlant(b)));
+  const nearPlan = (A, B) => A.length === B.length && A.every((a) => B.some((b) => Math.abs(midX(a) - midX(b)) < 0.035 * EM && isSlant(a) === isSlant(b) && Math.abs(a[1] - b[1]) < 0.1 * EM && Math.abs(a[3] - b[3]) < 0.1 * EM));
   const FAMILIES = ['kante', 'strahl', 'stamm-spitze'];
   function pick(plans, n = 4, maxSlant = 2) {
     const out = []; let sl = 0;
